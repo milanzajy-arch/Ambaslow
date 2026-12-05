@@ -7,14 +7,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Cari dan buka zip
+      - name: Buka zip dan perbaiki import
         run: |
-          ls -la
           ZIP=$(find . -name 'slowclock26-src.zip' | head -1)
-          echo "Zip ketemu: $ZIP"
           test -n "$ZIP"
           unzip -q -o "$ZIP"
-          ls -la slowclock26
+          sed -i 's/import net.minecraft.Util;/import net.minecraft.util.Util;/' slowclock26/src/main/java/slowclock/mixin/UtilMixin.java
+          grep -n "import net.minecraft" slowclock26/src/main/java/slowclock/mixin/UtilMixin.java
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -26,11 +25,18 @@ jobs:
         run: |
           cd slowclock26
           gradle build --no-daemon --stacktrace 2>&1 | tee ../build-log.txt
+          exit ${PIPESTATUS[0]}
+      - name: Cari lokasi class Util
+        if: always()
+        run: |
+          for J in $(find ~/.gradle slowclock26/.gradle -name '*.jar' -path '*minecraft*' 2>/dev/null | head -20); do
+            unzip -l "$J" 2>/dev/null | grep -E "/Util\.class" | sed "s|^|$J : |"
+          done | head -10 | tee -a build-log.txt
       - name: Ringkasan error
         if: failure()
         run: |
           echo '## Error build' >> $GITHUB_STEP_SUMMARY
-          grep -E "error:|Error|FAILED|What went wrong|Could not|not found|cannot find" -A3 build-log.txt | head -40 >> $GITHUB_STEP_SUMMARY
+          grep -E "error:|What went wrong|Could not|cannot find|Util.class" -A3 build-log.txt | head -40 >> $GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
